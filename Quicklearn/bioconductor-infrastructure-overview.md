@@ -45,24 +45,56 @@ Node.js 22 first, then run:
 git clone https://github.com/seandavi/bioc-website.git
 cd bioc-website
 
+# The pipeline needs PyYAML; a virtual environment avoids system-Python limits.
+python3 -m venv .venv
+.venv/bin/pip install pyyaml
+
 # Fetch site content and data for one Bioconductor release.
-python3 bioc.py all --bioc 3.23
+.venv/bin/python bioc.py all --bioc 3.23
 
 cd astro
 npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open <http://localhost:4321>. The first data fetch needs internet access and
-may take some time. The release number above keeps the data preparation
-smaller than the default two-release run; it is an example, not necessarily
-the current release.
+The first data fetch needs internet access and may take some time. The release
+number keeps data preparation smaller than the default two-release run; it is
+an example, not necessarily the current release.
+
+### Which URLs work
+
+In the dev server the home page is served at **`/index`**, not `/`, so
+<http://127.0.0.1:4321/> returns **404**. Use:
+
+- <http://127.0.0.1:4321/index>
+- <http://127.0.0.1:4321/about/index>
+
+The astro build is configured to emit `<slug>.html` files, and the production
+Cloudflare Worker maps `/` and trailing-slash URLs to `index.html`; the dev
+server does not. Package pages (for example `/packages/3.23/...`) exist only
+if the package-data steps (`bioc.py packages` and `bioc.py tree`, run by
+`bioc.py all`) succeeded.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `ModuleNotFoundError: No module named 'yaml'` | PyYAML is missing, so the prose-content step fails and no pages are generated. Install it in a virtual environment as above. System `pip install` may be blocked by PEP 668. |
+| Dev server error `missing site data ... pages.json` (HTTP 500) | The content step has not run. Run `bioc.py content` (or `all`), then restart the dev server. |
+| Every URL 404s, including `/index` | Content was generated after the server started. Restart `npm run dev`. |
+| `/` or `/about/` returns 404 | Expected in dev; use `/index` or `/about/index`. |
+| Warnings such as `bad sidecar ... found character '\t'` | Malformed YAML in a few upstream pages; they are skipped and the rest are generated. |
+
+Observed during testing: with only the prose content generated (no package
+data), `npm run build` failed in the `help/search` page. This was not
+investigated further, and `build` plus `preview` has not been verified with
+full data. `npm run dev` is the verified path (tested on Linux with prose
+content generated: 519 of 537 pages renderable).
 
 This is a local **site preview**, not a full copy of production. Some pages
 fetch live registry data, and the preview does not reproduce the Cloudflare
-Worker, the complete R2 mirror, or all background services. These commands
-follow the repository's documented setup; they have not been verified on a
-Mac in this session.
+Worker, the complete R2 mirror, or all background services. These steps were
+tested on Linux, not macOS.
 
 ## Explore the infrastructure repository
 
